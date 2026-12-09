@@ -5,6 +5,9 @@ const {
   createEvent,
   getMyEventById,
   updateMyEvent,
+  getEventParticipants,
+  exportEventParticipantsCsv,
+  deleteMyEvent,
 } = require("../controllers/eventController");
 
 const router = express.Router();
@@ -15,5 +18,8 @@ router.get("/dashboard", getDashboardData);
 router.post("/", createEvent);
 router.get("/:id", getMyEventById);
 router.put("/:id", updateMyEvent);
+router.delete("/:id", deleteMyEvent);
+router.get("/:id/participants", getEventParticipants);
+router.get("/:id/participants/export", exportEventParticipantsCsv);
 
 module.exports = router;

@@ -242,9 +242,128 @@ const updateMyEvent = async (req, res, next) => {
   }
 };
 
+const getEventParticipants = async (req, res, next) => {
+  try {
+    const event = await Event.findOne({
+      _id: req.params.id,
+      organization: req.org._id,
+    }).lean();
+
+    if (!event) {
+      return res.status(404).json({ message: "Event not found or access denied" });
+    }
+
+    const { search = "", ticket = "" } = req.query;
+    const query = { event: event._id };
+
+    if (ticket) {
+      query.ticketCategoryId = ticket;
+    }
+
+    if (search.trim()) {
+      const regex = new RegExp(search.trim(), "i");
+      query.$or = [
+        { participantName: regex },
+        { participantEmail: regex },
+        { registrationId: regex },
+      ];
+    }
+
+    const registrations = await Registration.find(query).sort({ createdAt: -1 }).lean();
+
+    return res.json({
+      registrations,
+      total: registrations.length,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const exportEventParticipantsCsv = async (req, res, next) => {
+  try {
+    const event = await Event.findOne({
+      _id: req.params.id,
+      organization: req.org._id,
+    }).lean();
+
+    if (!event) {
+      return res.status(404).json({ message: "Event not found or access denied" });
+    }
+
+    const registrations = await Registration.find({ event: event._id })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const dynamicKeys = (event.formFields || []).map((f) => f.name);
+    const headers = [
+      "Registration ID",
+      "Participant Name",
+      "Participant Email",
+      "Ticket Category",
+      "Status",
+      "Registered At",
+      ...dynamicKeys,
+    ];
+
+    const escapeCsv = (val) => {
+      if (val === undefined || val === null) return '""';
+      const str = String(val).replace(/"/g, '""');
+      return `"${str}"`;
+    };
+
+    const rows = registrations.map((r) => {
+      const resp = r.responses || {};
+      return [
+        r.registrationId,
+        r.participantName,
+        r.participantEmail,
+        r.ticketCategoryName,
+        r.status,
+        new Date(r.createdAt).toISOString(),
+        ...dynamicKeys.map((k) => resp[k] ?? ""),
+      ]
+        .map(escapeCsv)
+        .join(",");
+    });
+
+    const csv = [headers.map(escapeCsv).join(","), ...rows].join("\n");
+
+    res.setHeader("Content-Type", "text/csv");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${event.slug}-participants.csv"`
+    );
+    return res.send(csv);
+  } catch (error) {
+    next(error);
+  }
+};
+
+const deleteMyEvent = async (req, res, next) => {
+  try {
+    const event = await Event.findOneAndDelete({
+      _id: req.params.id,
+      organization: req.org._id,
+    });
+
+    if (!event) {
+      return res.status(404).json({ message: "Event not found or access denied" });
+    }
+
+    await Registration.deleteMany({ event: event._id });
+    return res.json({ message: "Event deleted successfully" });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getDashboardData,
   createEvent,
   getMyEventById,
   updateMyEvent,
+  getEventParticipants,
+  exportEventParticipantsCsv,
+  deleteMyEvent,
 };
