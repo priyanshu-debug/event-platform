@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowUp,
@@ -11,6 +11,8 @@ import {
   Copy,
   Check,
   Eye,
+  Download,
+  Search,
 } from "lucide-react";
 import api from "../services/api";
 
@@ -35,13 +37,22 @@ const FIELD_TYPES = [
 
 export default function ManageEvent() {
   const { id } = useParams();
+  const navigate = useNavigate();
+
   const [event, setEvent] = useState(null);
   const [activeTab, setActiveTab] = useState("landing");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+
+  const [participants, setParticipants] = useState([]);
+  const [loadingParticipants, setLoadingParticipants] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [ticketFilter, setTicketFilter] = useState("");
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     const fetchEvent = async () => {
@@ -56,6 +67,26 @@ export default function ManageEvent() {
     };
     fetchEvent();
   }, [id]);
+
+  const fetchParticipants = async (search = searchQuery, ticket = ticketFilter) => {
+    setLoadingParticipants(true);
+    try {
+      const { data } = await api.get(`/events/${id}/participants`, {
+        params: { search, ticket },
+      });
+      setParticipants(data.registrations || []);
+    } catch (err) {
+      setError(err.response?.data?.message || "Failed to load participants");
+    } finally {
+      setLoadingParticipants(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === "participants" && event) {
+      fetchParticipants(searchQuery, ticketFilter);
+    }
+  }, [activeTab, event?._id]);
 
   const handleSave = async () => {
     if (!event) return;
@@ -94,6 +125,46 @@ export default function ManageEvent() {
     }
   };
 
+  const handleExportCsv = async () => {
+    setExporting(true);
+    setError("");
+    try {
+      const res = await api.get(`/events/${id}/participants/export`, {
+        responseType: "blob",
+      });
+      const blob = new Blob([res.data], { type: "text/csv;charset=utf-8;" });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute("download", `${event.slug}-participants.csv`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err.response?.data?.message || "Failed to export CSV");
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleDeleteEvent = async () => {
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this event and all its registrations? This cannot be undone."
+    );
+    if (!confirmed) return;
+
+    setDeleting(true);
+    setError("");
+    try {
+      await api.delete(`/events/${id}`);
+      navigate("/dashboard");
+    } catch (err) {
+      setError(err.response?.data?.message || "Failed to delete event");
+      setDeleting(false);
+    }
+  };
+
   const copyPublicUrl = () => {
     if (!event) return;
     const url = `${window.location.origin}/event/${event.slug}`;
@@ -102,7 +173,6 @@ export default function ManageEvent() {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  // --- Landing Section Helpers ---
   const addSection = (type = "custom") => {
     const newSec = {
       id: crypto.randomUUID(),
@@ -144,7 +214,6 @@ export default function ManageEvent() {
     }));
   };
 
-  // --- Form Field Helpers ---
   const addField = () => {
     const idx = event.formFields.length + 1;
     const newField = {
@@ -196,7 +265,6 @@ export default function ManageEvent() {
     }));
   };
 
-  // --- Ticket Helpers ---
   const addTicket = () => {
     setEvent((prev) => ({
       ...prev,
@@ -278,7 +346,11 @@ export default function ManageEvent() {
               onClick={copyPublicUrl}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
             >
-              {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+              {copied ? (
+                <Check className="w-3.5 h-3.5 text-emerald-600" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
               {copied ? "Copied Link" : "Copy Link"}
             </button>
 
@@ -308,7 +380,8 @@ export default function ManageEvent() {
             { id: "landing", label: "1. Landing Page Builder" },
             { id: "form", label: "2. Registration Form" },
             { id: "tickets", label: "3. Tickets & Capacity" },
-            { id: "settings", label: "4. Publish & Details" },
+            { id: "participants", label: "4. Participants & CSV" },
+            { id: "settings", label: "5. Publish & Settings" },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -337,7 +410,6 @@ export default function ManageEvent() {
           </div>
         )}
 
-        {/* TAB 1: LANDING PAGE BUILDER */}
         {activeTab === "landing" && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-7 space-y-4">
@@ -491,7 +563,6 @@ export default function ManageEvent() {
               </div>
             </div>
 
-            {/* Live Mini Preview */}
             <div className="lg:col-span-5">
               <div className="bg-white border border-slate-200 rounded-xl overflow-hidden sticky top-28 shadow-xs">
                 <div className="px-4 py-2.5 bg-slate-100 border-b border-slate-200 flex items-center gap-2 text-xs font-medium text-slate-600">
@@ -553,7 +624,6 @@ export default function ManageEvent() {
           </div>
         )}
 
-        {/* TAB 2: REGISTRATION FORM BUILDER */}
         {activeTab === "form" && (
           <div className="bg-white border border-slate-200 rounded-xl p-6 max-w-3xl space-y-4">
             <div className="flex items-center justify-between">
@@ -687,7 +757,6 @@ export default function ManageEvent() {
           </div>
         )}
 
-        {/* TAB 3: TICKETS & CAPACITY */}
         {activeTab === "tickets" && (
           <div className="bg-white border border-slate-200 rounded-xl p-6 max-w-4xl space-y-4">
             <div className="flex items-center justify-between">
@@ -781,9 +850,100 @@ export default function ManageEvent() {
           </div>
         )}
 
-        {/* TAB 4: PUBLISH & DETAILS */}
+        {activeTab === "participants" && (
+          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-semibold">Registered Participants</h2>
+                <p className="text-xs text-slate-500">
+                  Showing {participants.length} registration(s)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                disabled={exporting}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 text-white px-4 py-2 text-xs font-medium hover:bg-slate-800 disabled:opacity-60"
+              >
+                <Download className="w-3.5 h-3.5" />
+                {exporting ? "Exporting..." : "Export CSV"}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <div className="sm:col-span-7 relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setSearchQuery(next);
+                    fetchParticipants(next, ticketFilter);
+                  }}
+                  placeholder="Search by name, email, or registration ID..."
+                  className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2 text-sm"
+                />
+              </div>
+              <div className="sm:col-span-5">
+                <select
+                  value={ticketFilter}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setTicketFilter(next);
+                    fetchParticipants(searchQuery, next);
+                  }}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+                >
+                  <option value="">All Ticket Categories</option>
+                  {(event.ticketCategories || []).map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {loadingParticipants ? (
+              <p className="text-sm text-slate-500 py-8 text-center">Loading participants...</p>
+            ) : participants.length === 0 ? (
+              <p className="text-sm text-slate-500 py-8 text-center border border-dashed border-slate-200 rounded-xl">
+                No participants match the current filter.
+              </p>
+            ) : (
+              <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                <table className="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
+                      <th className="py-3 px-4">Reg ID</th>
+                      <th className="py-3 px-4">Name</th>
+                      <th className="py-3 px-4">Email</th>
+                      <th className="py-3 px-4">Ticket Tier</th>
+                      <th className="py-3 px-4">Date</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {participants.map((p) => (
+                      <tr key={p._id} className="hover:bg-slate-50/60">
+                        <td className="py-3 px-4 font-mono text-xs font-semibold">{p.registrationId}</td>
+                        <td className="py-3 px-4 font-medium text-slate-900">{p.participantName}</td>
+                        <td className="py-3 px-4 text-slate-600">{p.participantEmail}</td>
+                        <td className="py-3 px-4 text-slate-700">{p.ticketCategoryName}</td>
+                        <td className="py-3 px-4 text-xs text-slate-500">
+                          {new Date(p.createdAt).toLocaleDateString()}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
         {activeTab === "settings" && (
-          <div className="bg-white border border-slate-200 rounded-xl p-6 max-w-3xl space-y-5">
+          <div className="bg-white border border-slate-200 rounded-xl p-6 max-w-3xl space-y-6">
             <div>
               <h2 className="text-lg font-semibold">Publish & Event Controls</h2>
               <p className="text-xs text-slate-500">
@@ -850,6 +1010,24 @@ export default function ManageEvent() {
                   className="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
                 />
               </div>
+            </div>
+
+            <div className="border-t border-rose-200 pt-5 flex items-center justify-between gap-4">
+              <div>
+                <h3 className="text-sm font-semibold text-rose-700">Danger Zone</h3>
+                <p className="text-xs text-slate-500">
+                  Permanently delete this event and all registered participant records.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleDeleteEvent}
+                disabled={deleting}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 text-white px-4 py-2 text-xs font-medium hover:bg-rose-700 disabled:opacity-60"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                {deleting ? "Deleting..." : "Delete Event"}
+              </button>
             </div>
           </div>
         )}

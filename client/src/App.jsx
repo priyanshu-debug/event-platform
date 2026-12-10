@@ -5,6 +5,7 @@ import Signup from "./pages/Signup";
 import Dashboard from "./pages/Dashboard";
 import CreateEvent from "./pages/CreateEvent";
 import ManageEvent from "./pages/ManageEvent";
+import PublicEvent from "./pages/PublicEvent";
 
 function ProtectedRoute({ children }) {
   const { org, loading } = useAuth();
@@ -22,17 +23,6 @@ function ProtectedRoute({ children }) {
   }
 
   return children;
-}
-
-function Placeholder({ title }) {
-  return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 p-8">
-      <div className="max-w-4xl mx-auto rounded-xl border bg-white p-6 shadow-sm">
-        <h1 className="text-2xl font-bold">{title}</h1>
-        <p className="text-slate-600 mt-2">Coming next in the build flow.</p>
-      </div>
-    </div>
-  );
 }
 
 export default function App() {
@@ -69,7 +59,7 @@ export default function App() {
             }
           />
 
-          <Route path="/event/:slug" element={<Placeholder title="Public Event Page" />} />
+          <Route path="/event/:slug" element={<PublicEvent />} />
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
       </BrowserRouter>
