@@ -1,6 +1,15 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { Calendar, MapPin, Globe, CheckCircle2, Ticket, Mail, Phone } from "lucide-react";
+import {
+  Calendar,
+  MapPin,
+  Globe,
+  CheckCircle2,
+  Ticket,
+  Mail,
+  Phone,
+  Search,
+} from "lucide-react";
 import api from "../services/api";
 
 export default function PublicEvent() {
@@ -16,10 +25,20 @@ export default function PublicEvent() {
   const [submitError, setSubmitError] = useState("");
   const [confirmation, setConfirmation] = useState(null);
 
+  const [lookupId, setLookupId] = useState("");
+  const [lookupEmail, setLookupEmail] = useState("");
+  const [lookupResult, setLookupResult] = useState(null);
+  const [lookupError, setLookupError] = useState("");
+  const [lookingUp, setLookingUp] = useState(false);
+
   useEffect(() => {
     const fetchPublicEvent = async () => {
       setLoading(true);
       setError("");
+      setConfirmation(null);
+      setLookupResult(null);
+      setLookupError("");
+
       try {
         const { data } = await api.get(`/public/events/${slug}`);
         setEvent(data.event);
@@ -31,9 +50,7 @@ export default function PublicEvent() {
         setResponses(initialResponses);
 
         const firstAvailable = (data.event.ticketCategories || []).find((t) => t.available);
-        if (firstAvailable) {
-          setSelectedTicketId(firstAvailable.id);
-        }
+        setSelectedTicketId(firstAvailable ? firstAvailable.id : "");
       } catch (err) {
         setError(err.response?.data?.message || "Event not available");
       } finally {
@@ -67,7 +84,7 @@ export default function PublicEvent() {
           const nextRemaining = Math.max(0, t.remaining - 1);
           return {
             ...t,
-            registeredCount: t.registeredCount + 1,
+            registeredCount: (t.registeredCount || 0) + 1,
             remaining: nextRemaining,
             available: nextRemaining > 0 && t.available,
           };
@@ -77,6 +94,27 @@ export default function PublicEvent() {
       setSubmitError(err.response?.data?.message || "Registration failed");
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleLookup = async (e) => {
+    e.preventDefault();
+    setLookupError("");
+    setLookupResult(null);
+    setLookingUp(true);
+
+    try {
+      const { data } = await api.get(`/public/events/${slug}/registration`, {
+        params: {
+          registrationId: lookupId.trim(),
+          email: lookupEmail.trim(),
+        },
+      });
+      setLookupResult(data.registration);
+    } catch (err) {
+      setLookupError(err.response?.data?.message || "Registration not found");
+    } finally {
+      setLookingUp(false);
     }
   };
 
@@ -237,8 +275,8 @@ export default function PublicEvent() {
             </section>
           </div>
 
-          <div className="lg:col-span-5">
-            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs sticky top-6">
+          <div className="lg:col-span-5 space-y-6">
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs">
               {confirmation ? (
                 <div className="space-y-4">
                   <div className="flex items-center gap-2.5 text-emerald-700">
@@ -421,6 +459,64 @@ export default function PublicEvent() {
                     </button>
                   </form>
                 </>
+              )}
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs">
+              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <Search className="w-4 h-4 text-slate-600" />
+                Already Registered? Check Pass
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Enter your Registration ID or email to view your pass status.
+              </p>
+
+              <form onSubmit={handleLookup} className="mt-4 space-y-3">
+                <input
+                  type="text"
+                  value={lookupId}
+                  onChange={(e) => setLookupId(e.target.value)}
+                  placeholder="Registration ID (e.g. REG-2026-A1B2C3)"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+                <input
+                  type="email"
+                  value={lookupEmail}
+                  onChange={(e) => setLookupEmail(e.target.value)}
+                  placeholder="Registered Email"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+                <button
+                  type="submit"
+                  disabled={lookingUp}
+                  className="w-full rounded-lg border border-slate-300 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-50"
+                >
+                  {lookingUp ? "Checking..." : "Check Registration"}
+                </button>
+              </form>
+
+              {lookupError && <p className="text-xs text-red-600 mt-3">{lookupError}</p>}
+
+              {lookupResult && (
+                <div className="mt-4 rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs space-y-1">
+                  <p>
+                    <strong>ID:</strong>{" "}
+                    <span className="font-mono">{lookupResult.registrationId}</span>
+                  </p>
+                  <p>
+                    <strong>Name:</strong> {lookupResult.participantName}
+                  </p>
+                  <p>
+                    <strong>Email:</strong> {lookupResult.participantEmail}
+                  </p>
+                  <p>
+                    <strong>Tier:</strong> {lookupResult.ticketCategoryName}
+                  </p>
+                  <p>
+                    <strong>Status:</strong>{" "}
+                    <span className="uppercase font-semibold">{lookupResult.status}</span>
+                  </p>
+                </div>
               )}
             </div>
           </div>

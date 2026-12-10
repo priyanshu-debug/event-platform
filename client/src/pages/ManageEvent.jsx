@@ -148,6 +148,26 @@ export default function ManageEvent() {
     }
   };
 
+  const handleCancelRegistration = async (regId) => {
+    const ok = window.confirm(
+      "Cancel this participant's registration and release the reserved seat?"
+    );
+    if (!ok) return;
+
+    setError("");
+    try {
+      await api.patch(`/events/${id}/participants/${regId}/cancel`);
+      await fetchParticipants(searchQuery, ticketFilter);
+
+      const { data } = await api.get(`/events/${id}`);
+      setEvent(data.event);
+      setMessage("Registration cancelled and seat released.");
+      setTimeout(() => setMessage(""), 3000);
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not cancel registration");
+    }
+  };
+
   const handleDeleteEvent = async () => {
     const confirmed = window.confirm(
       "Are you sure you want to delete this event and all its registrations? This cannot be undone."
@@ -920,18 +940,46 @@ export default function ManageEvent() {
                       <th className="py-3 px-4">Name</th>
                       <th className="py-3 px-4">Email</th>
                       <th className="py-3 px-4">Ticket Tier</th>
+                      <th className="py-3 px-4">Status</th>
                       <th className="py-3 px-4">Date</th>
+                      <th className="py-3 px-4">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {participants.map((p) => (
                       <tr key={p._id} className="hover:bg-slate-50/60">
-                        <td className="py-3 px-4 font-mono text-xs font-semibold">{p.registrationId}</td>
+                        <td className="py-3 px-4 font-mono text-xs font-semibold">
+                          {p.registrationId}
+                        </td>
                         <td className="py-3 px-4 font-medium text-slate-900">{p.participantName}</td>
                         <td className="py-3 px-4 text-slate-600">{p.participantEmail}</td>
                         <td className="py-3 px-4 text-slate-700">{p.ticketCategoryName}</td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`text-xs px-2.5 py-0.5 rounded-full font-medium capitalize ${
+                              p.status === "cancelled"
+                                ? "bg-rose-100 text-rose-800"
+                                : "bg-emerald-100 text-emerald-800"
+                            }`}
+                          >
+                            {p.status}
+                          </span>
+                        </td>
                         <td className="py-3 px-4 text-xs text-slate-500">
                           {new Date(p.createdAt).toLocaleDateString()}
+                        </td>
+                        <td className="py-3 px-4">
+                          {p.status !== "cancelled" ? (
+                            <button
+                              type="button"
+                              onClick={() => handleCancelRegistration(p._id)}
+                              className="text-xs font-medium text-rose-600 hover:underline"
+                            >
+                              Cancel
+                            </button>
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
                         </td>
                       </tr>
                     ))}
