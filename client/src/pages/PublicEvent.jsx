@@ -9,6 +9,7 @@ import {
   Mail,
   Phone,
   Search,
+  Building2,
 } from "lucide-react";
 import api from "../services/api";
 
@@ -156,6 +157,8 @@ export default function PublicEvent() {
     !event.deadlinePassed &&
     (event.ticketCategories || []).some((t) => t.available);
 
+  const orgLogo = event.logoUrl || event.organization?.logoUrl;
+
   return (
     <div className={`min-h-screen bg-slate-50 text-slate-900 ${fontClass}`}>
       {event.bannerUrl && (
@@ -184,9 +187,9 @@ export default function PublicEvent() {
           </div>
 
           <div className="flex items-center gap-4">
-            {event.logoUrl && (
+            {orgLogo && (
               <img
-                src={event.logoUrl}
+                src={orgLogo}
                 alt={event.title}
                 className="w-14 h-14 rounded-xl object-cover bg-white p-1 shrink-0"
               />
@@ -273,6 +276,39 @@ export default function PublicEvent() {
                 )}
               </div>
             </section>
+
+            {event.organization && (
+              <section className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs">
+                <h2 className="text-lg font-bold mb-3">About the Organizer</h2>
+                <div className="flex items-start gap-3.5">
+                  {event.organization.logoUrl ? (
+                    <img
+                      src={event.organization.logoUrl}
+                      alt={event.organization.name}
+                      className="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-12 h-12 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-500 shrink-0">
+                      <Building2 className="w-6 h-6" />
+                    </div>
+                  )}
+                  <div>
+                    <p className="text-base font-semibold text-slate-900">
+                      {event.organization.name}
+                    </p>
+                    {event.organization.description ? (
+                      <p className="text-sm text-slate-600 mt-1 whitespace-pre-line leading-relaxed">
+                        {event.organization.description}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-slate-500 mt-1">
+                        Official event host
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </section>
+            )}
           </div>
 
           <div className="lg:col-span-5 space-y-6">
