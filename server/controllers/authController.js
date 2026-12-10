@@ -6,6 +6,15 @@ const signToken = (id) =>
     expiresIn: process.env.JWT_EXPIRES_IN || "7d",
   });
 
+const formatOrg = (org) => ({
+  _id: org._id,
+  name: org.name,
+  email: org.email,
+  phone: org.phone,
+  logoUrl: org.logoUrl || "",
+  description: org.description || "",
+});
+
 const registerOrg = async (req, res, next) => {
   try {
     const { name, email, phone, password, logoUrl, description } = req.body;
@@ -44,14 +53,7 @@ const registerOrg = async (req, res, next) => {
     return res.status(201).json({
       message: "Organization account created",
       token,
-      org: org.toSafeJSON ? org.toSafeJSON() : {
-        _id: org._id,
-        name: org.name,
-        email: org.email,
-        phone: org.phone,
-        logoUrl: org.logoUrl,
-        description: org.description,
-      },
+      org: formatOrg(org),
     });
   } catch (error) {
     next(error);
@@ -71,7 +73,7 @@ const loginOrg = async (req, res, next) => {
     const normalizedEmail = String(email).trim().toLowerCase();
     const org = await Organization.findOne({ email: normalizedEmail }).select("+password");
 
-    if (!org || !(await org.comparePassword(password))) {
+    if (!org || !org.password || !(await org.comparePassword(password))) {
       return res.status(401).json({ message: "Invalid email or password" });
     }
 
@@ -80,14 +82,7 @@ const loginOrg = async (req, res, next) => {
     return res.json({
       message: "Logged in successfully",
       token,
-      org: {
-        _id: org._id,
-        name: org.name,
-        email: org.email,
-        phone: org.phone,
-        logoUrl: org.logoUrl,
-        description: org.description,
-      },
+      org: formatOrg(org),
     });
   } catch (error) {
     next(error);
@@ -102,14 +97,7 @@ const getMe = async (req, res, next) => {
     }
 
     return res.json({
-      org: {
-        _id: org._id,
-        name: org.name,
-        email: org.email,
-        phone: org.phone,
-        logoUrl: org.logoUrl,
-        description: org.description,
-      },
+      org: formatOrg(org),
     });
   } catch (error) {
     next(error);
@@ -151,14 +139,7 @@ const updateMe = async (req, res, next) => {
 
     return res.json({
       message: "Organization profile updated",
-      org: {
-        _id: org._id,
-        name: org.name,
-        email: org.email,
-        phone: org.phone,
-        logoUrl: org.logoUrl,
-        description: org.description,
-      },
+      org: formatOrg(org),
     });
   } catch (error) {
     next(error);
