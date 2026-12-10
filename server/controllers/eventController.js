@@ -340,26 +340,6 @@ const exportEventParticipantsCsv = async (req, res, next) => {
   }
 };
 
-
-const deleteMyEvent = async (req, res, next) => {
-  try {
-    const event = await Event.findOneAndDelete({
-      _id: req.params.id,
-      organization: req.org._id,
-    });
-
-    if (!event) {
-      return res.status(404).json({ message: "Event not found or access denied" });
-    }
-
-    await Registration.deleteMany({ event: event._id });
-    return res.json({ message: "Event deleted successfully" });
-  } catch (error) {
-    next(error);
-  }
-};
-
-
 const cancelRegistration = async (req, res, next) => {
   try {
     const { id: eventId, regId } = req.params;
@@ -403,6 +383,24 @@ const cancelRegistration = async (req, res, next) => {
   }
 };
 
+const deleteMyEvent = async (req, res, next) => {
+  try {
+    const event = await Event.findOneAndDelete({
+      _id: req.params.id,
+      organization: req.org._id,
+    });
+
+    if (!event) {
+      return res.status(404).json({ message: "Event not found or access denied" });
+    }
+
+    await Registration.deleteMany({ event: event._id });
+    return res.json({ message: "Event deleted successfully" });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getDashboardData,
   createEvent,
@@ -410,5 +408,6 @@ module.exports = {
   updateMyEvent,
   getEventParticipants,
   exportEventParticipantsCsv,
+  cancelRegistration,
   deleteMyEvent,
 };
