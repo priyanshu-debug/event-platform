@@ -135,14 +135,47 @@ const registerForEvent = async (req, res, next) => {
           $elemMatch: {
             id: ticketCategoryId,
             isActive: { $ne: false },
-            $expr: { $lt: [{ $ifNull: ["$registeredCount", 0] }, "$capacity"] },
+          },
+        },
+        $expr: {
+          $let: {
+            vars: {
+              matchedTicket: {
+                $first: {
+                  $filter: {
+                    input: { $ifNull: ["$ticketCategories", []] },
+                    as: "t",
+                    cond: {
+                      $and: [
+                        { $eq: ["$$t.id", ticketCategoryId] },
+                        { $ne: ["$$t.isActive", false] },
+                      ],
+                    },
+                  },
+                },
+              },
+            },
+            in: {
+              $lt: [
+                { $ifNull: ["$$matchedTicket.registeredCount", 0] },
+                "$$matchedTicket.capacity",
+              ],
+            },
           },
         },
       },
       {
-        $inc: { "ticketCategories.$.registeredCount": 1 },
+        $inc: { "ticketCategories.$[elem].registeredCount": 1 },
       },
-      { new: true }
+      {
+        arrayFilters: [
+          {
+            "elem.id": ticketCategoryId,
+            "elem.isActive": { $ne: false },
+          },
+        ],
+        returnDocument: "after",
+      }
     );
 
     if (!updatedEvent) {
