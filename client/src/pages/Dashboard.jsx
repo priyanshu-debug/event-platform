@@ -1,205 +1,237 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Plus, Calendar, Users, ExternalLink, Settings, LogOut } from "lucide-react";
+import { Link } from "react-router-dom";
+import {
+  Plus,
+  ExternalLink,
+  Settings,
+  Calendar,
+  Users,
+  CheckCircle2,
+  FileEdit,
+} from "lucide-react";
 import api from "../services/api";
 import { useAuth } from "../context/AuthContext";
 
-const statusBadge = {
-  draft: "bg-amber-100 text-amber-800",
+const STATUS_BADGE = {
   published: "bg-emerald-100 text-emerald-800",
+  draft: "bg-amber-100 text-amber-800",
   closed: "bg-slate-200 text-slate-700",
-  cancelled: "bg-rose-100 text-rose-800",
 };
 
 export default function Dashboard() {
-  const { org, logout } = useAuth();
-  const navigate = useNavigate();
+  const { org } = useAuth();
 
-  const [data, setData] = useState({
-    stats: {
-      totalEvents: 0,
-      activeEvents: 0,
-      totalRegistrations: 0,
-      upcomingEvents: 0,
-      pastEvents: 0,
-    },
-    events: [],
-    recentRegistrations: [],
-  });
+  const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [updatingId, setUpdatingId] = useState("");
 
-  useEffect(() => {
-    const fetchDashboard = async () => {
-      try {
-        const res = await api.get("/events/dashboard");
-        setData(res.data);
-      } catch (err) {
-        setError(err.response?.data?.message || "Failed to load dashboard");
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchDashboard();
-  }, []);
-
-  const handleLogout = async () => {
-    await logout();
-    navigate("/login");
+  const fetchEvents = async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const { data } = await api.get("/events");
+      setEvents(data.events || []);
+    } catch (err) {
+      setError(err.response?.data?.message || "Failed to load events");
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const { stats, events, recentRegistrations } = data;
+  useEffect(() => {
+    fetchEvents();
+  }, []);
+
+  const handleStatusChange = async (eventItem, nextStatus) => {
+    setUpdatingId(eventItem._id);
+    try {
+      const { data } = await api.put(`/events/${eventItem._id}`, {
+        status: nextStatus,
+      });
+      setEvents((prev) =>
+        prev.map((item) => (item._id === eventItem._id ? data.event : item))
+      );
+    } catch {
+      // keep existing status on failure
+    } finally {
+      setUpdatingId("");
+    }
+  };
+
+  const totalEvents = events.length;
+  const publishedCount = events.filter((e) => e.status === "published").length;
+  const totalRegistered = events.reduce((sum, ev) => {
+    const evRegs = (ev.ticketCategories || []).reduce(
+      (tSum, t) => tSum + (t.registeredCount || 0),
+      0
+    );
+    return sum + evRegs;
+  }, 0);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="bg-white border-b border-slate-200">
-        <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl font-bold">{org?.name || "Organization Dashboard"}</h1>
-            <p className="text-xs text-slate-500">{org?.email}</p>
-          </div>
-          <div className="flex items-center gap-3">
-            <Link
-              to="/events/new"
-              className="inline-flex items-center gap-2 rounded-lg bg-slate-900 text-white px-4 py-2 text-sm font-medium hover:bg-slate-800"
-            >
-              <Plus className="w-4 h-4" />
-              Create Event
-            </Link>
-            <button
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
-            >
-              <LogOut className="w-4 h-4" />
-              Logout
-            </button>
-          </div>
+    <div className="max-w-6xl mx-auto space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">
+            Welcome, {org?.name || "Organizer"}
+          </h1>
+          <p className="text-sm text-slate-500 mt-0.5">
+            Create events, customize registration pages, and track participant entries.
+          </p>
         </div>
-      </header>
 
-      <main className="max-w-6xl mx-auto px-4 py-8 space-y-8">
-        {error && (
-          <div className="rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
-            {error}
+        <Link
+          to="/events/new"
+          className="inline-flex items-center gap-2 rounded-xl bg-slate-900 text-white px-4 py-2.5 text-sm font-semibold hover:bg-slate-800 transition"
+        >
+          <Plus className="w-4 h-4" />
+          New Event
+        </Link>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
+          <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
+            <span>Total Events</span>
+            <Calendar className="w-4 h-4" />
           </div>
-        )}
+          <p className="text-2xl font-bold text-slate-900 mt-2">{totalEvents}</p>
+        </div>
 
-        <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-          {[
-            { label: "Total Events", value: stats.totalEvents },
-            { label: "Active (Published)", value: stats.activeEvents },
-            { label: "Total Registrations", value: stats.totalRegistrations },
-            { label: "Upcoming Events", value: stats.upcomingEvents },
-            { label: "Past Events", value: stats.pastEvents },
-          ].map((card) => (
-            <div
-              key={card.label}
-              className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs"
-            >
-              <p className="text-xs font-medium text-slate-500">{card.label}</p>
-              <p className="text-2xl font-bold mt-1">
-                {loading ? "..." : card.value}
-              </p>
-            </div>
-          ))}
-        </section>
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
+          <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
+            <span>Published Live</span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+          </div>
+          <p className="text-2xl font-bold text-slate-900 mt-2">{publishedCount}</p>
+        </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <section className="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-6 shadow-xs">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-semibold flex items-center gap-2">
-                <Calendar className="w-5 h-5 text-slate-600" />
-                Your Events
-              </h2>
-              <span className="text-xs text-slate-500">{events.length} total</span>
-            </div>
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
+          <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
+            <span>Total Registrations</span>
+            <Users className="w-4 h-4 text-blue-600" />
+          </div>
+          <p className="text-2xl font-bold text-slate-900 mt-2">{totalRegistered}</p>
+        </div>
+      </div>
 
-            {loading ? (
-              <p className="text-sm text-slate-500 py-6">Loading events...</p>
-            ) : events.length === 0 ? (
-              <div className="text-center py-10 border border-dashed border-slate-200 rounded-xl">
-                <p className="text-slate-600 text-sm">No events created yet.</p>
-                <Link
-                  to="/events/new"
-                  className="inline-flex items-center gap-1.5 mt-3 rounded-lg bg-slate-900 text-white px-4 py-2 text-sm font-medium"
-                >
-                  <Plus className="w-4 h-4" />
-                  Create your first event
-                </Link>
-              </div>
-            ) : (
-              <div className="divide-y divide-slate-100">
-                {events.map((ev) => (
-                  <div
-                    key={ev._id}
-                    className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                  >
+      {error && (
+        <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-xs text-red-700">
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-500">
+          Loading your events...
+        </div>
+      ) : events.length === 0 ? (
+        <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-3">
+          <h2 className="text-lg font-bold text-slate-900">No events created yet</h2>
+          <p className="text-sm text-slate-500 max-w-md mx-auto">
+            Launch your first event landing page with custom registration fields and seat limits.
+          </p>
+          <Link
+            to="/events/new"
+            className="inline-flex items-center gap-2 rounded-xl bg-slate-900 text-white px-4 py-2 text-sm font-semibold hover:bg-slate-800"
+          >
+            <Plus className="w-4 h-4" />
+            Create Event
+          </Link>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          {events.map((ev) => {
+            const booked = (ev.ticketCategories || []).reduce(
+              (acc, t) => acc + (t.registeredCount || 0),
+              0
+            );
+            const capacity = (ev.ticketCategories || []).reduce(
+              (acc, t) => acc + (t.capacity || 0),
+              0
+            );
+
+            return (
+              <div
+                key={ev._id}
+                className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex flex-col justify-between gap-4"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-3">
                     <div>
-                      <div className="flex items-center gap-2.5">
-                        <h3 className="font-semibold text-slate-900">{ev.title}</h3>
-                        <span
-                          className={`text-xs px-2.5 py-0.5 rounded-full font-medium capitalize ${
-                            statusBadge[ev.status] || "bg-slate-100 text-slate-700"
-                          }`}
-                        >
-                          {ev.status}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500 mt-1">
-                        {new Date(ev.startDate).toLocaleDateString()} • {ev.mode.toUpperCase()}
-                      </p>
+                      <span
+                        className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold uppercase ${
+                          STATUS_BADGE[ev.status] || STATUS_BADGE.draft
+                        }`}
+                      >
+                        {ev.status}
+                      </span>
+                      <h2 className="text-lg font-bold text-slate-900 mt-1.5">
+                        {ev.title}
+                      </h2>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <Link
-                        to={`/event/${ev.slug}`}
-                        target="_blank"
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                      >
-                        Public Page
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </Link>
-                      <Link
-                        to={`/events/${ev._id}/manage`}
-                        className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
-                      >
-                        <Settings className="w-3.5 h-3.5" />
-                        Manage
-                      </Link>
-                    </div>
+                    <select
+                      aria-label={`Change status for ${ev.title}`}
+                      disabled={updatingId === ev._id}
+                      value={ev.status}
+                      onChange={(e) => handleStatusChange(ev, e.target.value)}
+                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700"
+                    >
+                      <option value="draft">Draft</option>
+                      <option value="published">Published</option>
+                      <option value="closed">Closed</option>
+                    </select>
                   </div>
-                ))}
+
+                  <p className="text-xs text-slate-500">
+                    {ev.startDate ? new Date(ev.startDate).toLocaleString() : "Date TBD"} •{" "}
+                    <span className="capitalize">{ev.mode}</span>
+                  </p>
+
+                  <p className="text-xs text-slate-600">
+                    Seats booked:{" "}
+                    <span className="font-semibold text-slate-900">
+                      {booked} / {capacity}
+                    </span>
+                  </p>
+                </div>
+
+                <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Link
+                      to={`/events/${ev._id}`}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 text-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-800"
+                    >
+                      <Settings className="w-3.5 h-3.5" />
+                      Manage
+                    </Link>
+
+                    <Link
+                      to={`/events/${ev._id}/edit`}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 text-slate-700 px-3 py-1.5 text-xs font-medium hover:bg-slate-50"
+                    >
+                      <FileEdit className="w-3.5 h-3.5" />
+                      Edit
+                    </Link>
+                  </div>
+
+                  <a
+                    href={`/e/${ev.slug}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-900"
+                  >
+                    Public Page
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
               </div>
-            )}
-          </section>
-
-          <section className="bg-white border border-slate-200 rounded-xl p-6 shadow-xs">
-            <h2 className="text-lg font-semibold flex items-center gap-2 mb-4">
-              <Users className="w-5 h-5 text-slate-600" />
-              Recent Registrations
-            </h2>
-
-            {loading ? (
-              <p className="text-sm text-slate-500 py-6">Loading...</p>
-            ) : recentRegistrations.length === 0 ? (
-              <p className="text-sm text-slate-500 py-6">No registrations yet.</p>
-            ) : (
-              <ul className="divide-y divide-slate-100">
-                {recentRegistrations.map((reg) => (
-                  <li key={reg._id} className="py-3">
-                    <p className="text-sm font-medium text-slate-900">{reg.participantName}</p>
-                    <p className="text-xs text-slate-500">{reg.participantEmail}</p>
-                    <p className="text-xs text-slate-600 mt-0.5">
-                      {reg.event?.title || "Event"} •{" "}
-                      <span className="font-mono">{reg.registrationId}</span>
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+            );
+          })}
         </div>
-      </main>
+      )}
     </div>
   );
 }
