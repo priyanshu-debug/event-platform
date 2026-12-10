@@ -1,4 +1,3 @@
-const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const Organization = require("../models/Organization");
 
@@ -14,27 +13,28 @@ const registerOrg = async (req, res, next) => {
     if (!name || !email || !phone || !password) {
       return res
         .status(400)
-        .json({ message: "Organization name, email, phone, and password are required" });
+        .json({ message: "Name, email, phone, and password are required" });
     }
 
-    if (password.length < 6) {
-      return res.status(400).json({ message: "Password must be at least 6 characters" });
+    if (String(password).length < 6) {
+      return res
+        .status(400)
+        .json({ message: "Password must be at least 6 characters" });
     }
 
-    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedEmail = String(email).trim().toLowerCase();
     const existing = await Organization.findOne({ email: normalizedEmail });
     if (existing) {
-      return res.status(409).json({ message: "An organization with this email already exists" });
+      return res
+        .status(409)
+        .json({ message: "An organization with this email already exists" });
     }
 
-    const salt = await bcrypt.genSalt(10);
-    const passwordHash = await bcrypt.hash(password, salt);
-
     const org = await Organization.create({
-      name: name.trim(),
+      name: String(name).trim(),
       email: normalizedEmail,
-      phone: phone.trim(),
-      passwordHash,
+      phone: String(phone).trim(),
+      password,
       logoUrl: (logoUrl || "").trim(),
       description: (description || "").trim(),
     });
@@ -42,10 +42,10 @@ const registerOrg = async (req, res, next) => {
     const token = signToken(org._id);
 
     return res.status(201).json({
-      message: "Organization registered successfully",
+      message: "Organization account created",
       token,
-      organization: {
-        id: org._id,
+      org: org.toSafeJSON ? org.toSafeJSON() : {
+        _id: org._id,
         name: org.name,
         email: org.email,
         phone: org.phone,
@@ -63,22 +63,15 @@ const loginOrg = async (req, res, next) => {
     const { email, password } = req.body;
 
     if (!email || !password) {
-      return res.status(400).json({ message: "Email and password are required" });
+      return res
+        .status(400)
+        .json({ message: "Email and password are required" });
     }
 
-    const normalizedEmail = email.trim().toLowerCase();
-    const org = await Organization.findOne({ email: normalizedEmail }).select("+passwordHash");
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const org = await Organization.findOne({ email: normalizedEmail }).select("+password");
 
-    if (!org) {
-      return res.status(401).json({ message: "Invalid email or password" });
-    }
-
-    if (org.isActive === false) {
-      return res.status(403).json({ message: "Organization account is deactivated" });
-    }
-
-    const isMatch = await bcrypt.compare(password, org.passwordHash);
-    if (!isMatch) {
+    if (!org || !(await org.comparePassword(password))) {
       return res.status(401).json({ message: "Invalid email or password" });
     }
 
@@ -87,8 +80,8 @@ const loginOrg = async (req, res, next) => {
     return res.json({
       message: "Logged in successfully",
       token,
-      organization: {
-        id: org._id,
+      org: {
+        _id: org._id,
         name: org.name,
         email: org.email,
         phone: org.phone,
@@ -101,21 +94,80 @@ const loginOrg = async (req, res, next) => {
   }
 };
 
-const getMe = async (req, res) => {
-  return res.json({
-    organization: {
-      id: req.org._id,
-      name: req.org.name,
-      email: req.org.email,
-      phone: req.org.phone,
-      logoUrl: req.org.logoUrl,
-      description: req.org.description,
-    },
-  });
+const getMe = async (req, res, next) => {
+  try {
+    const org = await Organization.findById(req.org._id);
+    if (!org) {
+      return res.status(404).json({ message: "Organization not found" });
+    }
+
+    return res.json({
+      org: {
+        _id: org._id,
+        name: org.name,
+        email: org.email,
+        phone: org.phone,
+        logoUrl: org.logoUrl,
+        description: org.description,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
 };
 
-const logoutOrg = async (req, res) => {
-  return res.json({ message: "Logged out successfully" });
+const updateMe = async (req, res, next) => {
+  try {
+    const { name, phone, logoUrl, description } = req.body;
+
+    const org = await Organization.findById(req.org._id);
+    if (!org) {
+      return res.status(404).json({ message: "Organization not found" });
+    }
+
+    if (name !== undefined) {
+      if (!String(name).trim()) {
+        return res.status(400).json({ message: "Organization name cannot be empty" });
+      }
+      org.name = String(name).trim();
+    }
+
+    if (phone !== undefined) {
+      if (!String(phone).trim()) {
+        return res.status(400).json({ message: "Phone number cannot be empty" });
+      }
+      org.phone = String(phone).trim();
+    }
+
+    if (logoUrl !== undefined) {
+      org.logoUrl = String(logoUrl).trim();
+    }
+
+    if (description !== undefined) {
+      org.description = String(description).trim();
+    }
+
+    await org.save();
+
+    return res.json({
+      message: "Organization profile updated",
+      org: {
+        _id: org._id,
+        name: org.name,
+        email: org.email,
+        phone: org.phone,
+        logoUrl: org.logoUrl,
+        description: org.description,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
 };
 
-module.exports = { registerOrg, loginOrg, getMe, logoutOrg };
+module.exports = {
+  registerOrg,
+  loginOrg,
+  getMe,
+  updateMe,
+};
