@@ -215,4 +215,54 @@ const registerForEvent = async (req, res, next) => {
   }
 };
 
+
+const lookupRegistration = async (req, res, next) => {
+  try {
+    const slug = req.params.slug.toLowerCase().trim();
+    const { registrationId = "", email = "" } = req.query;
+
+    if (!registrationId.trim() && !email.trim()) {
+      return res
+        .status(400)
+        .json({ message: "Provide a Registration ID or registered email address" });
+    }
+
+    const event = await Event.findOne({ slug }).lean();
+    if (!event) {
+      return res.status(404).json({ message: "Event not found" });
+    }
+
+    const filter = { event: event._id };
+    if (registrationId.trim()) {
+      filter.registrationId = registrationId.trim().toUpperCase();
+    }
+    if (email.trim()) {
+      filter.participantEmail = email.trim().toLowerCase();
+    }
+
+    const reg = await Registration.findOne(filter).lean();
+    if (!reg) {
+      return res.status(404).json({ message: "No matching registration found" });
+    }
+
+    return res.json({
+      registration: {
+        registrationId: reg.registrationId,
+        participantName: reg.participantName,
+        participantEmail: reg.participantEmail,
+        ticketCategoryName: reg.ticketCategoryName,
+        status: reg.status,
+        createdAt: reg.createdAt,
+        eventTitle: event.title,
+        startDate: event.startDate,
+        venueOrLink: event.venueOrLink,
+        mode: event.mode,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+
 module.exports = { getPublicEventBySlug, registerForEvent };
