@@ -7,6 +7,7 @@ const {
   updateMyEvent,
   getEventParticipants,
   exportEventParticipantsCsv,
+  cancelRegistration,
   deleteMyEvent,
 } = require("../controllers/eventController");
 
@@ -22,4 +23,5 @@ router.delete("/:id", deleteMyEvent);
 router.get("/:id/participants", getEventParticipants);
 router.get("/:id/participants/export", exportEventParticipantsCsv);
 router.patch("/:id/participants/:regId/cancel", cancelRegistration);
+
 module.exports = router;

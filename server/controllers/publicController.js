@@ -3,43 +3,42 @@ const Event = require("../models/Event");
 const Registration = require("../models/Registration");
 const { sendRegistrationConfirmation } = require("../utils/mailer");
 
+const generateRegistrationId = () => {
+  const year = new Date().getFullYear();
+  const code = crypto.randomBytes(3).toString("hex").toUpperCase();
+  return `REG-${year}-${code}`;
+};
+
 const getPublicEventBySlug = async (req, res, next) => {
   try {
     const slug = req.params.slug.toLowerCase().trim();
     const event = await Event.findOne({ slug })
-      .populate("organization", "name logoUrl description email phone")
+      .populate("organization", "name logoUrl description")
       .lean();
 
     if (!event) {
       return res.status(404).json({ message: "Event not found" });
     }
 
-    if (event.status === "draft") {
-      return res.status(403).json({ message: "This event is not published yet" });
-    }
-
     const now = new Date();
-    const deadlinePassed =
-      event.registrationDeadline && new Date(event.registrationDeadline) < now;
+    const deadlinePassed = event.registrationDeadline
+      ? now > new Date(event.registrationDeadline)
+      : false;
 
     const ticketsWithAvailability = (event.ticketCategories || []).map((t) => {
       const remaining = Math.max(0, t.capacity - (t.registeredCount || 0));
-      const notStarted = t.salesStart && new Date(t.salesStart) > now;
-      const ended = t.salesEnd && new Date(t.salesEnd) < now;
+      const withinWindow =
+        (!t.salesStart || now >= new Date(t.salesStart)) &&
+        (!t.salesEnd || now <= new Date(t.salesEnd));
       const available =
         event.status === "published" &&
         !deadlinePassed &&
         t.isActive !== false &&
-        !notStarted &&
-        !ended &&
+        withinWindow &&
         remaining > 0;
 
       return {
-        id: t.id,
-        name: t.name,
-        description: t.description,
-        capacity: t.capacity,
-        registeredCount: t.registeredCount || 0,
+        ...t,
         remaining,
         available,
       };
@@ -48,8 +47,8 @@ const getPublicEventBySlug = async (req, res, next) => {
     return res.json({
       event: {
         ...event,
-        deadlinePassed: Boolean(deadlinePassed),
         ticketCategories: ticketsWithAvailability,
+        deadlinePassed,
       },
     });
   } catch (error) {
@@ -68,153 +67,123 @@ const registerForEvent = async (req, res, next) => {
     }
 
     if (event.status !== "published") {
-      return res.status(400).json({ message: `Registration is ${event.status}` });
+      return res.status(400).json({ message: "Registrations are not open for this event" });
     }
 
-    const now = new Date();
-    if (event.registrationDeadline && new Date(event.registrationDeadline) < now) {
+    if (event.registrationDeadline && new Date() > new Date(event.registrationDeadline)) {
       return res.status(400).json({ message: "Registration deadline has passed" });
     }
 
-    if (!ticketCategoryId) {
-      return res.status(400).json({ message: "Please select a ticket category" });
-    }
-
-    const ticket = event.ticketCategories.find((t) => t.id === ticketCategoryId);
+    const ticket = (event.ticketCategories || []).find((t) => t.id === ticketCategoryId);
     if (!ticket || ticket.isActive === false) {
-      return res.status(400).json({ message: "Selected ticket category is unavailable" });
+      return res.status(400).json({ message: "Invalid or inactive ticket category" });
     }
 
-    if (ticket.salesStart && new Date(ticket.salesStart) > now) {
-      return res.status(400).json({ message: "Ticket registration has not started yet" });
+    const now = new Date();
+    if (ticket.salesStart && now < new Date(ticket.salesStart)) {
+      return res.status(400).json({ message: "Registration window for this ticket has not started" });
+    }
+    if (ticket.salesEnd && now > new Date(ticket.salesEnd)) {
+      return res.status(400).json({ message: "Registration window for this ticket has closed" });
     }
 
-    if (ticket.salesEnd && new Date(ticket.salesEnd) < now) {
-      return res.status(400).json({ message: "Ticket registration window has ended" });
-    }
-
-    if ((ticket.registeredCount || 0) >= ticket.capacity) {
-      return res.status(400).json({ message: "Sorry, this ticket category is sold out" });
-    }
-
-    // Validate dynamic required fields
     for (const field of event.formFields || []) {
       const val = responses[field.name];
       if (field.required) {
-        if (field.type === "checkbox") {
-          if (val !== true) {
-            return res.status(400).json({ message: `${field.label} is required` });
-          }
-        } else if (val === undefined || val === null || String(val).trim() === "") {
+        const isEmpty =
+          val === undefined ||
+          val === null ||
+          (typeof val === "string" && val.trim() === "") ||
+          (field.type === "checkbox" && val !== true);
+        if (isEmpty) {
           return res.status(400).json({ message: `${field.label} is required` });
         }
       }
     }
 
-    // Extract standard participant name & email
-    const emailField = (event.formFields || []).find((f) => f.type === "email");
-    const nameField = (event.formFields || []).find(
-      (f) => f.name === "fullName" || f.label.toLowerCase().includes("name")
-    );
-
+    const participantName = String(
+      responses.fullName || responses.name || responses.participantName || ""
+    ).trim();
     const participantEmail = String(
-      (emailField && responses[emailField.name]) || responses.email || ""
+      responses.email || responses.participantEmail || ""
     )
       .trim()
       .toLowerCase();
 
-    const participantName = String(
-      (nameField && responses[nameField.name]) || responses.fullName || responses.name || "Participant"
-    ).trim();
-
-    if (!participantEmail || !/^\S+@\S+\.\S+$/.test(participantEmail)) {
-      return res.status(400).json({ message: "A valid email address is required" });
+    if (!participantName || !participantEmail) {
+      return res.status(400).json({
+        message: "Participant name and email address are required",
+      });
     }
 
-    // Prevent duplicate registration with same email for the same event
-    const duplicate = await Registration.findOne({
+    const existing = await Registration.findOne({
       event: event._id,
       participantEmail,
       status: "confirmed",
     });
 
-    if (duplicate) {
+    if (existing) {
       return res.status(409).json({
         message: "This email is already registered for this event",
-        registrationId: duplicate.registrationId,
       });
     }
 
-    // Atomically reserve a seat
-    const seatUpdate = await Event.updateOne(
+    const updatedEvent = await Event.findOneAndUpdate(
       {
         _id: event._id,
         ticketCategories: {
           $elemMatch: {
-            id: ticket.id,
+            id: ticketCategoryId,
             isActive: { $ne: false },
-            $expr: { $lt: ["$registeredCount", "$capacity"] },
+            $expr: { $lt: [{ $ifNull: ["$registeredCount", 0] }, "$capacity"] },
           },
         },
       },
       {
         $inc: { "ticketCategories.$.registeredCount": 1 },
-      }
+      },
+      { new: true }
     );
 
-    if (seatUpdate.modifiedCount === 0) {
-      return res.status(400).json({ message: "No seats remaining for this ticket category" });
+    if (!updatedEvent) {
+      return res.status(409).json({
+        message: "Selected ticket category is sold out",
+      });
     }
 
-    const registrationId = `REG-${new Date().getFullYear()}-${crypto
-      .randomBytes(3)
-      .toString("hex")
-      .toUpperCase()}`;
-
+    const registrationId = generateRegistrationId();
     const registration = await Registration.create({
       event: event._id,
       organization: event.organization,
       registrationId,
-      participantName,
-      participantEmail,
       ticketCategoryId: ticket.id,
       ticketCategoryName: ticket.name,
+      participantName,
+      participantEmail,
       responses,
       status: "confirmed",
     });
 
-    // Send email asynchronously without blocking response failure
-    sendRegistrationConfirmation({
-      to: participantEmail,
-      participantName,
-      eventTitle: event.title,
-      registrationId,
-      ticketCategoryName: ticket.name,
-      startDate: event.startDate,
-      venueOrLink: event.venueOrLink,
-      mode: event.mode,
-      contactEmail: event.contactEmail,
-    }).catch((err) => console.error("Confirmation email error:", err.message));
-
-    return res.status(201).json({
-      message: "Registration confirmed!",
-      registration: {
-        registrationId: registration.registrationId,
-        participantName: registration.participantName,
-        participantEmail: registration.participantEmail,
-        ticketCategoryName: registration.ticketCategoryName,
-        createdAt: registration.createdAt,
+    if (typeof sendRegistrationConfirmation === "function") {
+      sendRegistrationConfirmation({
+        to: participantEmail,
+        participantName,
         eventTitle: event.title,
+        registrationId,
+        ticketCategoryName: ticket.name,
         startDate: event.startDate,
         venueOrLink: event.venueOrLink,
-        mode: event.mode,
-      },
+      }).catch(() => {});
+    }
+
+    return res.status(201).json({
+      message: "Registration confirmed",
+      registration,
     });
   } catch (error) {
     next(error);
   }
 };
-
 
 const lookupRegistration = async (req, res, next) => {
   try {
@@ -264,5 +233,8 @@ const lookupRegistration = async (req, res, next) => {
   }
 };
 
-
-module.exports = { getPublicEventBySlug, registerForEvent };
+module.exports = {
+  getPublicEventBySlug,
+  registerForEvent,
+  lookupRegistration,
+};
