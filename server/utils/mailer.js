@@ -1,17 +1,19 @@
 const nodemailer = require("nodemailer");
 
 const createTransporter = () => {
-  if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
+  const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS } = process.env;
+
+  if (!SMTP_HOST || !SMTP_USER || !SMTP_PASS) {
     return null;
   }
 
   return nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: Number(process.env.SMTP_PORT) || 587,
-    secure: Number(process.env.SMTP_PORT) === 465,
+    host: SMTP_HOST,
+    port: Number(SMTP_PORT) || 587,
+    secure: Number(SMTP_PORT) === 465,
     auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASS,
+      user: SMTP_USER,
+      pass: SMTP_PASS,
     },
   });
 };
@@ -24,44 +26,55 @@ const sendRegistrationConfirmation = async ({
   ticketCategoryName,
   startDate,
   venueOrLink,
-  mode,
-  contactEmail,
 }) => {
   const transporter = createTransporter();
   if (!transporter) {
-    console.log(`[Mailer skipped - SMTP not configured] Confirmation for ${to} (${registrationId})`);
     return false;
   }
 
-  const formattedDate = new Date(startDate).toLocaleString("en-IN", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+  const fromAddress = process.env.SMTP_FROM || process.env.SMTP_USER;
+  const formattedDate = startDate ? new Date(startDate).toLocaleString() : "TBD";
 
-  const html = `
-    <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; padding: 24px; color: #0f172a;">
-      <h2 style="margin-top: 0;">Registration Confirmed!</h2>
+  const textBody = [
+    `Hi ${participantName},`,
+    "",
+    `Your registration for "${eventTitle}" is confirmed.`,
+    `Registration ID: ${registrationId}`,
+    `Ticket Tier: ${ticketCategoryName}`,
+    `Date & Time: ${formattedDate}`,
+    `Venue / Link: ${venueOrLink}`,
+    "",
+    "Keep your Registration ID handy for check-in or status lookup.",
+  ].join("\n");
+
+  const htmlBody = `
+    <div style="font-family: Arial, sans-serif; line-height: 1.5; color: #0f172a;">
+      <h2>Registration Confirmed — ${eventTitle}</h2>
       <p>Hi <strong>${participantName}</strong>,</p>
-      <p>Your registration for <strong>${eventTitle}</strong> has been confirmed.</p>
-      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 16px 0;">
-        <p style="margin: 4px 0;"><strong>Registration ID:</strong> ${registrationId}</p>
-        <p style="margin: 4px 0;"><strong>Ticket Tier:</strong> ${ticketCategoryName}</p>
-        <p style="margin: 4px 0;"><strong>Date & Time:</strong> ${formattedDate}</p>
-        <p style="margin: 4px 0;"><strong>Mode:</strong> ${mode.toUpperCase()}</p>
-        <p style="margin: 4px 0;"><strong>Venue / Link:</strong> ${venueOrLink}</p>
-      </div>
-      <p style="font-size: 13px; color: #475569;">For any queries, contact the organizer at ${contactEmail}.</p>
+      <p>Your registration has been confirmed. Here are your pass details:</p>
+      <ul>
+        <li><strong>Registration ID:</strong> ${registrationId}</li>
+        <li><strong>Ticket Tier:</strong> ${ticketCategoryName}</li>
+        <li><strong>Date &amp; Time:</strong> ${formattedDate}</li>
+        <li><strong>Venue / Link:</strong> ${venueOrLink}</li>
+      </ul>
+      <p style="font-size: 13px; color: #475569;">
+        Keep your Registration ID handy for check-in or viewing your pass status.
+      </p>
     </div>
   `;
 
   await transporter.sendMail({
-    from: process.env.SMTP_FROM || `"Event Platform" <${process.env.SMTP_USER}>`,
+    from: fromAddress,
     to,
     subject: `Confirmed: ${eventTitle} (${registrationId})`,
-    html,
+    text: textBody,
+    html: htmlBody,
   });
 
   return true;
 };
 
-module.exports = { sendRegistrationConfirmation };
+module.exports = {
+  sendRegistrationConfirmation,
+};
