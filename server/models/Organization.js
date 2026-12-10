@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const bcrypt = require("bcryptjs");
 
 const organizationSchema = new mongoose.Schema(
   {
@@ -19,26 +20,35 @@ const organizationSchema = new mongoose.Schema(
       required: [true, "Phone number is required"],
       trim: true,
     },
-    passwordHash: {
+    password: {
       type: String,
-      required: true,
+      required: [true, "Password is required"],
+      minlength: [6, "Password must be at least 6 characters"],
       select: false,
     },
     logoUrl: {
       type: String,
       default: "",
+      trim: true,
     },
     description: {
       type: String,
       default: "",
       trim: true,
     },
-    isActive: {
-      type: Boolean,
-      default: true,
-    },
   },
   { timestamps: true }
 );
+
+organizationSchema.pre("save", async function (next) {
+  if (!this.isModified("password")) return next();
+  const salt = await bcrypt.genSalt(10);
+  this.password = await bcrypt.hash(this.password, salt);
+  next();
+});
+
+organizationSchema.methods.comparePassword = async function (candidatePassword) {
+  return bcrypt.compare(candidatePassword, this.password);
+};
 
 module.exports = mongoose.model("Organization", organizationSchema);
