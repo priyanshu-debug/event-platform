@@ -340,6 +340,7 @@ const exportEventParticipantsCsv = async (req, res, next) => {
   }
 };
 
+
 const deleteMyEvent = async (req, res, next) => {
   try {
     const event = await Event.findOneAndDelete({
@@ -353,6 +354,50 @@ const deleteMyEvent = async (req, res, next) => {
 
     await Registration.deleteMany({ event: event._id });
     return res.json({ message: "Event deleted successfully" });
+  } catch (error) {
+    next(error);
+  }
+};
+
+
+const cancelRegistration = async (req, res, next) => {
+  try {
+    const { id: eventId, regId } = req.params;
+
+    const event = await Event.findOne({
+      _id: eventId,
+      organization: req.org._id,
+    });
+
+    if (!event) {
+      return res.status(404).json({ message: "Event not found or access denied" });
+    }
+
+    const registration = await Registration.findOne({
+      _id: regId,
+      event: event._id,
+    });
+
+    if (!registration) {
+      return res.status(404).json({ message: "Registration not found" });
+    }
+
+    if (registration.status === "cancelled") {
+      return res.status(400).json({ message: "Registration is already cancelled" });
+    }
+
+    registration.status = "cancelled";
+    await registration.save();
+
+    await Event.updateOne(
+      { _id: event._id, "ticketCategories.id": registration.ticketCategoryId },
+      { $inc: { "ticketCategories.$.registeredCount": -1 } }
+    );
+
+    return res.json({
+      message: "Registration cancelled and seat released",
+      registration,
+    });
   } catch (error) {
     next(error);
   }
