@@ -1,79 +1,78 @@
-import { createContext, useContext, useEffect, useState } from "react";
-import api from "../services/api";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { AuthProvider, useAuth } from "./context/AuthContext";
+import Login from "./pages/Login";
+import Signup from "./pages/Signup";
+import Dashboard from "./pages/Dashboard";
+import CreateEvent from "./pages/CreateEvent";
+import ManageEvent from "./pages/ManageEvent";
 
-const AuthContext = createContext(null);
+function ProtectedRoute({ children }) {
+  const { org, loading } = useAuth();
 
-export function AuthProvider({ children }) {
-  const [org, setOrg] = useState(null);
-  const [loading, setLoading] = useState(true);
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center text-slate-600 text-sm">
+        Loading session...
+      </div>
+    );
+  }
 
-  const loadOrg = async () => {
-    const token = localStorage.getItem("token");
-    if (!token) {
-      setOrg(null);
-      setLoading(false);
-      return;
-    }
+  if (!org) {
+    return <Navigate to="/login" replace />;
+  }
 
-    try {
-      const { data } = await api.get("/auth/me");
-      setOrg(data.organization);
-    } catch {
-      localStorage.removeItem("token");
-      setOrg(null);
-    } finally {
-      setLoading(false);
-    }
-  };
+  return children;
+}
 
-  useEffect(() => {
-    loadOrg();
-  }, []);
-
-  const login = async (email, password) => {
-    const { data } = await api.post("/auth/login", { email, password });
-    localStorage.setItem("token", data.token);
-    setOrg(data.organization);
-    return data.organization;
-  };
-
-  const register = async (formData) => {
-    const { data } = await api.post("/auth/register", formData);
-    localStorage.setItem("token", data.token);
-    setOrg(data.organization);
-    return data.organization;
-  };
-
-  const logout = async () => {
-    try {
-      await api.post("/auth/logout");
-    } catch {
-      // Ignore network errors when clearing client session
-    }
-    localStorage.removeItem("token");
-    setOrg(null);
-  };
-
+function Placeholder({ title }) {
   return (
-    <AuthContext.Provider
-      value={{
-        org,
-        loading,
-        login,
-        register,
-        logout,
-        refreshOrg: loadOrg,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+    <div className="min-h-screen bg-slate-50 text-slate-900 p-8">
+      <div className="max-w-4xl mx-auto rounded-xl border bg-white p-6 shadow-sm">
+        <h1 className="text-2xl font-bold">{title}</h1>
+        <p className="text-slate-600 mt-2">Coming next in the build flow.</p>
+      </div>
+    </div>
   );
 }
 
-export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error("useAuth must be used within an AuthProvider");
-  }
-  return context;
-};
+export default function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<Navigate to="/login" replace />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/signup" element={<Signup />} />
+
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute>
+                <Dashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/events/new"
+            element={
+              <ProtectedRoute>
+                <CreateEvent />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/events/:id/manage"
+            element={
+              <ProtectedRoute>
+                <ManageEvent />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route path="/event/:slug" element={<Placeholder title="Public Event Page" />} />
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}
