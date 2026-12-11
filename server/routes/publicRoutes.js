@@ -1,11 +1,10 @@
 const express = require("express");
+const router = express.Router();
 const {
   getPublicEventBySlug,
   registerForEvent,
   lookupRegistration,
 } = require("../controllers/publicController");
-
-const router = express.Router();
 
 router.get("/events/:slug", getPublicEventBySlug);
 router.post("/events/:slug/register", registerForEvent);

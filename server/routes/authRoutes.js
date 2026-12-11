@@ -1,17 +1,16 @@
 const express = require("express");
-const { protectOrg } = require("../middleware/authMiddleware");
+const router = express.Router();
 const {
   registerOrg,
   loginOrg,
   getMe,
-  updateMe,
+  updateProfile,
 } = require("../controllers/authController");
-
-const router = express.Router();
+const { protect } = require("../middleware/authMiddleware");
 
 router.post("/register", registerOrg);
 router.post("/login", loginOrg);
-router.get("/me", protectOrg, getMe);
-router.patch("/me", protectOrg, updateMe);
+router.get("/me", protect, getMe);
+router.put("/profile", protect, updateProfile);
 
 module.exports = router;
