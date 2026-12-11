@@ -1,16 +1,39 @@
-# React + Vite
+# Event Management & Participant Registration Platform
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A full-stack MERN event management platform that enables organizations to create and customize event pages, configure ticket tiers and dynamic registration forms, manage participants with atomic seat allocation, export registration data as CSV, and send confirmation emails.
 
-Currently, two official plugins are available:
+## Key Features
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Organization Authentication & Profile:** JWT-based organization registration, login, session persistence, and profile/branding settings (`/settings`).
+- **Event Creation & Management:** Create, update, publish/close, or delete events with custom URL slugs, dates, mode (`offline`, `online`, `hybrid`), venue/meeting links, theme colors/fonts, and landing page sections.
+- **Dynamic Registration & Ticket Tiers:** Configurable ticket categories with capacity tracking, sales windows, registration deadlines, and dynamic custom form fields on public event pages (`/e/:slug`).
+- **Atomic Seat Reservation & Cancellation:** Uses MongoDB `findOneAndUpdate` with `$expr` and `arrayFilters` to prevent overselling under concurrent registrations and safely release seats upon cancellation.
+- **Participant Management & CSV Export:** Search and filter registrations, cancel entries, and download participant records as CSV.
+- **Automated Confirmation Emails:** Sends registration confirmation details with a unique Registration ID (`REG-YYYY-XXXXXX`) via Nodemailer.
 
-## React Compiler
+## Tech Stack
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- **Frontend:** React (Vite), React Router, Tailwind CSS, Axios, Lucide React
+- **Backend:** Node.js, Express.js, Mongoose, JSON Web Tokens (JWT), bcryptjs, Nodemailer
+- **Database:** MongoDB
 
-## Expanding the Oxlint configuration
+## Project Structure
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+```text
+event-platform/
+├── client/
+│   ├── src/
+│   │   ├── components/
+│   │   ├── context/
+│   │   ├── pages/
+│   │   ├── services/
+│   │   └── App.jsx
+│   └── package.json
+├── server/
+│   ├── controllers/
+│   ├── middleware/
+│   ├── models/
+│   ├── routes/
+│   ├── utils/
+│   └── server.js
+└── README.md
