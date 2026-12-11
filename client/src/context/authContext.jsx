@@ -7,45 +7,45 @@ export function AuthProvider({ children }) {
   const [org, setOrg] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const fetchMe = async () => {
     const token = localStorage.getItem("token");
     if (!token) {
+      setOrg(null);
       setLoading(false);
       return;
     }
 
-    api
-      .get("/auth/me")
-      .then(({ data }) => {
-        setOrg(data.org);
-      })
-      .catch(() => {
-        localStorage.removeItem("token");
-        setOrg(null);
-      })
-      .finally(() => {
-        setLoading(false);
-      });
+    try {
+      const { data } = await api.get("/auth/me");
+      setOrg(data.organization || null);
+    } catch {
+      localStorage.removeItem("token");
+      setOrg(null);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchMe();
   }, []);
 
-  const login = async (email, password) => {
-    const { data } = await api.post("/auth/login", { email, password });
-    localStorage.setItem("token", data.token);
-    setOrg(data.org);
-    return data.org;
+  const login = async (credentials) => {
+    const { data } = await api.post("/auth/login", credentials);
+    if (data.token) {
+      localStorage.setItem("token", data.token);
+    }
+    setOrg(data.organization);
+    return data;
   };
 
   const register = async (payload) => {
     const { data } = await api.post("/auth/register", payload);
-    localStorage.setItem("token", data.token);
-    setOrg(data.org);
-    return data.org;
-  };
-
-  const updateProfile = async (payload) => {
-    const { data } = await api.patch("/auth/me", payload);
-    setOrg(data.org);
-    return data.org;
+    if (data.token) {
+      localStorage.setItem("token", data.token);
+    }
+    setOrg(data.organization);
+    return data;
   };
 
   const logout = () => {
@@ -55,7 +55,7 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider
-      value={{ org, loading, login, register, updateProfile, logout }}
+      value={{ org, setOrg, loading, login, register, logout, refreshOrg: fetchMe }}
     >
       {children}
     </AuthContext.Provider>
@@ -63,9 +63,5 @@ export function AuthProvider({ children }) {
 }
 
 export function useAuth() {
-  const ctx = useContext(AuthContext);
-  if (!ctx) {
-    throw new Error("useAuth must be used within an AuthProvider");
-  }
-  return ctx;
+  return useContext(AuthContext);
 }

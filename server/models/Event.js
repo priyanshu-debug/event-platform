@@ -3,17 +3,27 @@ const mongoose = require("mongoose");
 const landingSectionSchema = new mongoose.Schema(
   {
     id: { type: String, required: true },
-    type: {
-      type: String,
-      enum: ["hero", "about", "agenda", "speakers", "faq", "custom"],
-      required: true,
-    },
-    title: { type: String, required: true, trim: true },
-    subtitle: { type: String, default: "", trim: true },
+    type: { type: String, default: "custom" },
+    title: { type: String, default: "" },
+    subtitle: { type: String, default: "" },
     content: { type: String, default: "" },
     imageUrl: { type: String, default: "" },
-    order: { type: Number, required: true },
+    order: { type: Number, default: 0 },
     visible: { type: Boolean, default: true },
+  },
+  { _id: false }
+);
+
+const ticketCategorySchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true },
+    name: { type: String, required: true, trim: true },
+    description: { type: String, default: "", trim: true },
+    capacity: { type: Number, required: true, min: 1 },
+    registeredCount: { type: Number, default: 0, min: 0 },
+    isActive: { type: Boolean, default: true },
+    salesStart: { type: Date, default: null },
+    salesEnd: { type: Date, default: null },
   },
   { _id: false }
 );
@@ -26,26 +36,12 @@ const formFieldSchema = new mongoose.Schema(
     type: {
       type: String,
       enum: ["text", "email", "phone", "number", "textarea", "select", "checkbox"],
-      required: true,
+      default: "text",
     },
-    placeholder: { type: String, default: "", trim: true },
-    options: [{ type: String, trim: true }],
+    placeholder: { type: String, default: "" },
+    options: { type: [String], default: [] },
     required: { type: Boolean, default: false },
-    order: { type: Number, required: true },
-  },
-  { _id: false }
-);
-
-const ticketCategorySchema = new mongoose.Schema(
-  {
-    id: { type: String, required: true },
-    name: { type: String, required: true, trim: true },
-    description: { type: String, default: "", trim: true },
-    capacity: { type: Number, required: true, min: 1 },
-    registeredCount: { type: Number, default: 0, min: 0 },
-    salesStart: { type: Date },
-    salesEnd: { type: Date },
-    isActive: { type: Boolean, default: true },
+    order: { type: Number, default: 0 },
   },
   { _id: false }
 );
@@ -58,87 +54,27 @@ const eventSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
-    title: {
-      type: String,
-      required: [true, "Event title is required"],
-      trim: true,
-    },
-    slug: {
-      type: String,
-      required: true,
-      unique: true,
-      lowercase: true,
-      trim: true,
-      index: true,
-    },
-    category: {
-      type: String,
-      default: "General",
-      trim: true,
-    },
-    mode: {
-      type: String,
-      enum: ["online", "offline", "hybrid"],
-      default: "offline",
-    },
-    venueOrLink: {
-      type: String,
-      required: [true, "Venue or meeting link is required"],
-      trim: true,
-    },
-    startDate: {
-      type: Date,
-      required: [true, "Start date is required"],
-    },
-    endDate: {
-      type: Date,
-      required: [true, "End date is required"],
-    },
-    registrationDeadline: {
-      type: Date,
-    },
-    contactEmail: {
-      type: String,
-      required: [true, "Contact email is required"],
-      trim: true,
-      lowercase: true,
-    },
-    contactPhone: {
-      type: String,
-      default: "",
-      trim: true,
-    },
-    bannerUrl: {
-      type: String,
-      default: "",
-    },
-    logoUrl: {
-      type: String,
-      default: "",
-    },
-    status: {
-      type: String,
-      enum: ["draft", "published", "closed", "cancelled"],
-      default: "draft",
-      index: true,
-    },
+    title: { type: String, required: true, trim: true },
+    slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    category: { type: String, default: "General", trim: true },
+    mode: { type: String, enum: ["offline", "online", "hybrid"], default: "offline" },
+    venueOrLink: { type: String, required: true, trim: true },
+    startDate: { type: Date, required: true },
+    endDate: { type: Date, required: true },
+    registrationDeadline: { type: Date, default: null },
+    contactEmail: { type: String, required: true, lowercase: true, trim: true },
+    contactPhone: { type: String, default: "", trim: true },
+    bannerUrl: { type: String, default: "", trim: true },
+    logoUrl: { type: String, default: "", trim: true },
+    status: { type: String, enum: ["draft", "published", "closed"], default: "draft" },
     theme: {
       primaryColor: { type: String, default: "#0f172a" },
       accentColor: { type: String, default: "#2563eb" },
-      fontFamily: { type: String, default: "sans" },
+      fontFamily: { type: String, enum: ["sans", "serif", "mono"], default: "sans" },
     },
-    landingSections: {
-      type: [landingSectionSchema],
-      default: [],
-    },
-    formFields: {
-      type: [formFieldSchema],
-      default: [],
-    },
-    ticketCategories: {
-      type: [ticketCategorySchema],
-      default: [],
-    },
+    landingSections: { type: [landingSectionSchema], default: [] },
+    ticketCategories: { type: [ticketCategorySchema], default: [] },
+    formFields: { type: [formFieldSchema], default: [] },
   },
   { timestamps: true }
 );
